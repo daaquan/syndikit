@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "syndikit"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "A layered feed parser: use it at any granularity, from byte decoding to a feedparser-compatible dict."
 readme = "README.md"
 license = "MIT"
@@ -30,6 +30,12 @@ Issues = "https://github.com/daaquan/syndikit/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/syndikit"]
+
+[tool.hatch.build.targets.sdist]
+# The corpus is 1.5MB of third-party feed content fetched from live publishers.
+# It belongs in the repository, where it is test data, not in a package people
+# install. Clone the repo and run tools/fetch_corpus.py to work on it.
+exclude = ["/tests/corpus", "/tools/feed-urls.txt", "/.github"]
 
 [tool.ruff]
 line-length = 100
