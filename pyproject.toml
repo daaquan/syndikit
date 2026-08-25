@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "syndikit"
+version = "0.1.0.dev0"
+description = "A layered feed parser: use it at any granularity, from byte decoding to a feedparser-compatible dict."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "daaquan" }]
+keywords = ["rss", "atom", "rdf", "jsonfeed", "syndication", "feed", "parser"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Text Processing :: Markup :: XML",
+]
+dependencies = []
+
+[project.optional-dependencies]
+http = ["httpx>=0.27"]
+dev = ["pytest>=8", "mypy>=1.11", "ruff>=0.6", "hypothesis>=6"]
+
+[project.urls]
+Homepage = "https://github.com/daaquan/syndikit"
+Issues = "https://github.com/daaquan/syndikit/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/syndikit"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+mypy_path = "src"
+files = ["src/syndikit"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
