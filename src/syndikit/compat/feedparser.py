@@ -36,6 +36,30 @@ from ..sanitize import clean
 
 __all__ = ["FeedParserDict", "parse"]
 
+# feedparser exposes namespaced elements as flat ``prefix_localname`` keys, and
+# real code reads them (``entry.hatena_bookmarkcount``, ``entry.dc_creator``).
+# The shim resolves those keys from the tree on demand instead of storing a flat
+# dict, so the convenience is available without the overwriting it causes.
+PREFIX_NAMESPACES: dict[str, tuple[str, ...]] = {
+    "atom": ("http://www.w3.org/2005/Atom", "http://purl.org/atom/ns#"),
+    "cc": ("http://web.resource.org/cc/", "http://creativecommons.org/ns#"),
+    "content": ("http://purl.org/rss/1.0/modules/content/",),
+    "dc": ("http://purl.org/dc/elements/1.1/", "http://purl.org/dc/terms/"),
+    "dcterms": ("http://purl.org/dc/terms/",),
+    "feedburner": ("http://rssnamespace.org/feedburner/ext/1.0",),
+    "geo": ("http://www.w3.org/2003/01/geo/wgs84_pos#",),
+    "georss": ("http://www.georss.org/georss",),
+    "hatena": ("http://www.hatena.ne.jp/info/xmlns#",),
+    "itunes": ("http://www.itunes.com/dtds/podcast-1.0.dtd",),
+    "media": ("http://search.yahoo.com/mrss/", "http://search.yahoo.com/mrss"),
+    "prism": ("http://prismstandard.org/namespaces/1.2/basic/",),
+    "slash": ("http://purl.org/rss/1.0/modules/slash/",),
+    "sy": ("http://purl.org/rss/1.0/modules/syndication/",),
+    "taxo": ("http://purl.org/rss/1.0/modules/taxonomy/",),
+    "thr": ("http://purl.org/syndication/thread/1.0",),
+    "wfw": ("http://wellformedweb.org/CommentAPI/",),
+}
+
 # feedparser lets several names reach the same value; code in the wild uses all
 # of them, so the shim has to as well.
 _ALIASES: dict[str, str] = {
@@ -64,19 +88,41 @@ class FeedParserDict(dict):  # type: ignore[type-arg]
         except KeyError:
             raise AttributeError(name) from None
 
+    def _from_tree(self, key: str) -> Any:
+        """Resolve a ``prefix_localname`` key against the parsed element."""
+        source = dict.get(self, "syndikit")
+        node = getattr(source, "node", None)
+        if node is None or "_" not in key:
+            return None
+        prefix, _, local = key.partition("_")
+        namespaces = PREFIX_NAMESPACES.get(prefix)
+        for child in node.children:
+            if child.local != local:
+                continue
+            if namespaces is None or child.namespace in namespaces:
+                return child.all_text().strip() or child.attribute("href") or ""
+        return None
+
     def __setattr__(self, name: str, value: Any) -> None:
         self[name] = value
 
     def __getitem__(self, key: str) -> Any:
         target = _ALIASES.get(key, key)
-        if target not in self and key in self:
-            target = key
+        if not dict.__contains__(self, target):
+            if dict.__contains__(self, key):
+                target = key
+            else:
+                found = self._from_tree(key)
+                if found is not None:
+                    return found
         return super().__getitem__(target)
 
     def __contains__(self, key: object) -> bool:
         if not isinstance(key, str):
             return False
-        return super().__contains__(_ALIASES.get(key, key)) or super().__contains__(key)
+        if super().__contains__(_ALIASES.get(key, key)) or super().__contains__(key):
+            return True
+        return self._from_tree(key) is not None
 
     def get(self, key: str, default: Any = None) -> Any:
         try:

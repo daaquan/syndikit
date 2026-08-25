@@ -19,7 +19,8 @@ from dataclasses import replace
 
 from .adapters import jsonfeed, parse_tree
 from .diagnostics import Diagnostic, SyndikitError
-from .encoding import decode
+from .encoding import Document, decode
+from .loose import build_loose
 from .model import Content, Enclosure, Entry, Feed, Link, Person, Result
 from .pull import Limits
 from .sources import open_source
@@ -73,6 +74,12 @@ def parse(
         tree = build(text, limits=limits)
         collected.extend(_shift(d, document.line_offset) for d in tree.diagnostics)
         result = parse_tree(tree.root) if tree.root is not None else Result()
+
+        if any(d.severity == "error" for d in tree.diagnostics):
+            result, recovered = _recover(text, result, collected, document.line_offset)
+            if recovered:
+                return _finish(result, document, collected, strict)
+
         if tree.root is not None and not result.version:
             collected.append(
                 Diagnostic(
@@ -83,6 +90,12 @@ def parse(
                 )
             )
 
+    return _finish(result, document, collected, strict)
+
+
+def _finish(
+    result: Result, document: Document, collected: list[Diagnostic], strict: bool
+) -> Result:
     result = replace(
         result,
         encoding=document.encoding,
@@ -93,6 +106,24 @@ def parse(
         if fatal:
             raise SyndikitError(fatal)
     return result
+
+
+def _recover(
+    text: str, strict_result: Result, collected: list[Diagnostic], offset: int
+) -> tuple[Result, bool]:
+    """Re-read a malformed document tolerantly, and keep it if it reads better.
+
+    The strict parse keeps whatever it read before the break, so "better" means
+    strictly more entries: recovery must never lose data to gain tolerance.
+    """
+    tree = build_loose(text)
+    if tree.root is None:
+        return strict_result, False
+    recovered = parse_tree(tree.root)
+    if not recovered.version or len(recovered.entries) <= len(strict_result.entries):
+        return strict_result, False
+    collected.extend(_shift(d, offset) for d in tree.diagnostics)
+    return recovered, True
 
 
 def _parse_json(text: str) -> Result | None:

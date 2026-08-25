@@ -38,7 +38,9 @@ syndikit contains no feedparser code. It is an independent implementation.
 | L2 | `syndikit.tree` | events → `Node` tree with positions, repeats kept |
 | L3 | `syndikit.model` | tree → `Feed` / `Entry` dataclasses |
 | L4 | `syndikit.compat.feedparser` | anything → `feedparser`-shaped dict |
+| — | `syndikit.loose` | broken markup → the same tree, recovered |
 | — | `syndikit.http` | URL → `FetchResult` (conditional GET) |
+| — | `syndikit.sanitize` | untrusted feed HTML → allowlisted HTML |
 
 Use any layer directly; each one only depends on the layers below it.
 
@@ -77,6 +79,33 @@ from syndikit.compat import feedparser
 feed = feedparser.parse(url)
 feed.bozo, feed.entries[0].title, feed.entries[0].published_parsed
 ```
+
+## Broken feeds
+
+A feed that stops being well-formed half way through is re-read with a tolerant
+parser, so you get every entry *and* the diagnostic saying what was wrong:
+
+```python
+result = syndikit.parse(feed_with_a_raw_ampersand)
+result.entries                  # all of them
+result.ok                       # False
+[d.code for d in result.diagnostics]
+# ['xml.not-well-formed', 'xml.recovered']
+```
+
+Nothing raises unless you ask: `syndikit.parse(data, strict=True)` turns
+error-severity diagnostics into a `SyndikitError` that is still picklable.
+
+## Testing
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
+
+Tests run offline against 32 real feeds frozen in `tests/corpus/`, including a
+parity check against feedparser itself. `tools/fetch_corpus.py` refreshes them;
+`docs/feedparser-differences.md` lists every deliberate divergence.
 
 ## License
 

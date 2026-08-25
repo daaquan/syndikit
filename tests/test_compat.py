@@ -9,8 +9,8 @@ import pickle
 import time
 
 import pytest
-from corpus_support import fixtures
 
+from corpus_support import fixtures
 from syndikit.compat import feedparser as shim
 
 upstream = pytest.importorskip("feedparser")
