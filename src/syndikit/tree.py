@@ -77,10 +77,45 @@ class Node:
         """
         return self.text + "".join(child.all_text() + child.tail for child in self.children)
 
+    def to_xml(self) -> str:
+        """Serialise this element back to XML.
+
+        Namespaces are written as ``xmlns`` attributes on the element that uses
+        them, which is enough to round-trip Atom's XHTML content and to hand a
+        fragment to another tool.
+        """
+        return _serialize(self)
+
+    def inner_xml(self) -> str:
+        """Serialise the children of this element, without the element itself."""
+        return "".join(
+            _serialize(child, self.namespace) + _escape(child.tail) for child in self.children
+        )
+
     def iter(self) -> Iterator[Node]:
         yield self
         for child in self.children:
             yield from child.iter()
+
+
+def _escape(text: str, *, quote: bool = False) -> str:
+    out = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return out.replace('"', "&quot;") if quote else out
+
+
+def _serialize(node: Node, inherited: str | None = None) -> str:
+    tag = node.local
+    attributes = "".join(f' {k}="{_escape(v, quote=True)}"' for k, v in node.attributes)
+    # Declare the namespace only where it changes, so nested elements stay clean.
+    namespace = ""
+    if node.namespace and node.namespace != inherited:
+        namespace = f' xmlns="{_escape(node.namespace, quote=True)}"'
+    body = _escape(node.text) + "".join(
+        _serialize(child, node.namespace) + _escape(child.tail) for child in node.children
+    )
+    if not body:
+        return f"<{tag}{namespace}{attributes}/>"
+    return f"<{tag}{namespace}{attributes}>{body}</{tag}>"
 
 
 @dataclass(frozen=True, slots=True)
