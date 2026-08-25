@@ -22,7 +22,7 @@ dependencies = []
 
 [project.optional-dependencies]
 http = ["httpx>=0.27"]
-dev = ["pytest>=8", "mypy>=1.11", "ruff>=0.6", "hypothesis>=6"]
+dev = ["pytest>=8", "mypy>=1.11", "ruff>=0.6", "hypothesis>=6", "feedparser>=6"]
 
 [project.urls]
 Homepage = "https://github.com/daaquan/syndikit"

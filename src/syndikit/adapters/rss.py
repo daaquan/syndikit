@@ -6,8 +6,10 @@ live, so the item mapping is written once and handed the namespace to use.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from ..dates import parse_date
-from ..model import Entry, Feed, Person, Result
+from ..model import Content, Entry, Feed, Person, Result
 from ..tree import Node
 from . import (
     CONTENT,
@@ -21,6 +23,13 @@ from . import (
 )
 
 __all__ = ["parse_rdf", "parse_rss"]
+
+
+def _html(content: Content | None) -> Content | None:
+    """Mark RSS prose as HTML unless it already declared its own type."""
+    if content is None or content.type != "text":
+        return content
+    return replace(content, type="html")
 
 
 def _people(node: Node, core: str) -> tuple[Person, ...]:
@@ -52,10 +61,14 @@ def _entry(item: Node, core: str, language: str | None) -> Entry:
         title=first_text(item, f"{core}title"),
         link=link,
         links=links_of(item.findall(f"{core}link") + item.findall("{http://www.w3.org/2005/Atom}link")),
-        summary=content_of(item, f"{core}description", f"{{{DC}}}description", language=language),
+        # RSS says description may carry HTML-encoded markup, and in practice it
+        # almost always does, so it is typed as html rather than text.
+        summary=_html(
+            content_of(item, f"{core}description", f"{{{DC}}}description", language=language)
+        ),
         contents=tuple(
             c
-            for c in (content_of(item, f"{{{CONTENT}}}encoded", language=language),)
+            for c in (_html(content_of(item, f"{{{CONTENT}}}encoded", language=language)),)
             if c is not None
         ),
         authors=_people(item, core),
@@ -71,7 +84,7 @@ def _entry(item: Node, core: str, language: str | None) -> Entry:
 def _feed(channel: Node, core: str, language: str | None) -> Feed:
     return Feed(
         title=first_text(channel, f"{core}title"),
-        subtitle=content_of(channel, f"{core}description", language=language),
+        subtitle=_html(content_of(channel, f"{core}description", language=language)),
         link=first_text(channel, f"{core}link"),
         links=links_of(
             channel.findall(f"{core}link") + channel.findall("{http://www.w3.org/2005/Atom}link")
